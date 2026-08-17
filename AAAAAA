@@ -1,0 +1,437 @@
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+
+local pGui = player:WaitForChild("PlayerGui")
+
+-- ניקוי שאריות קודמות
+if pGui:FindFirstChild("ScriptIntroGui") then pGui.ScriptIntroGui:Destroy() end
+if pGui:FindFirstChild("SpeedMenuGui") then pGui.SpeedMenuGui:Destroy() end
+
+----------------------------------------------------
+-- 1. יצירת הממשק הראשי (מוסתר בהתחלה)
+----------------------------------------------------
+local infJumpActive = false
+local korbloxActive = false
+local headlessActive = false
+local highlightsFolder = nil
+local createdLight = nil
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SpeedMenuGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = pGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 220, 0, 520)
+frame.Position = UDim2.new(0.05, 0, 0.1, 0)
+frame.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+frame.BorderSizePixel = 1
+frame.BorderColor3 = Color3.fromRGB(50, 50, 50)
+frame.Active = true
+frame.Draggable = true
+frame.Visible = false -- מוסתר עד סיום ההנפשה
+frame.Parent = screenGui
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 8)
+frameCorner.Parent = frame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -30, 0, 40)
+title.Position = UDim2.new(0, 12, 0, 0)
+title.Text = "MY-SCRIPT MENU"
+title.TextColor3 = Color3.fromRGB(0, 170, 255)
+title.BackgroundTransparency = 1
+title.TextSize = 16
+title.Font = Enum.Font.SourceSansBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 30, 0, 40)
+closeBtn.Position = UDim2.new(1, -30, 0, 0)
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.fromRGB(180, 180, 180)
+closeBtn.BackgroundTransparency = 1
+closeBtn.TextSize = 16
+closeBtn.Font = Enum.Font.SourceSansBold
+closeBtn.Parent = frame
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 85, 0, 35)
+toggleBtn.Position = UDim2.new(0.02, 0, 0.2, 0)
+toggleBtn.Text = "⚡ תפריט"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+toggleBtn.BorderSizePixel = 1
+toggleBtn.BorderColor3 = Color3.fromRGB(60, 60, 60)
+toggleBtn.TextSize = 14
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.Active = true
+toggleBtn.Draggable = true
+toggleBtn.Visible = false -- מוסתר עד סיום ההנפשה
+toggleBtn.Parent = screenGui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 6)
+toggleCorner.Parent = toggleBtn
+
+local function toggleMenu()
+	frame.Visible = not frame.Visible
+end
+
+closeBtn.MouseButton1Click:Connect(toggleMenu)
+toggleBtn.MouseButton1Click:Connect(toggleMenu)
+
+----------------------------------------------------
+-- 2. פונקציות קוסמטיקה (תמיכה ב-R6 ו-R15)
+----------------------------------------------------
+local function applyKorblox()
+	local char = player.Character
+	if not char then return end
+	
+	-- בדיקת דמות R6
+	local rightLegR6 = char:FindFirstChild("Right Leg")
+	if rightLegR6 then
+		local mesh = char:FindFirstChildOfClass("CharacterMesh")
+		if not mesh or mesh.BodyPart ~= Enum.BodyPart.RightLeg then
+			mesh = Instance.new("CharacterMesh")
+			mesh.BodyPart = Enum.BodyPart.RightLeg
+			mesh.Parent = char
+		end
+		mesh.MeshId = 90294209
+		rightLegR6.Transparency = 0
+	else
+		-- בדיקת דמות R15
+		local rightLower = char:FindFirstChild("RightLowerLeg")
+		local rightFoot = char:FindFirstChild("RightFoot")
+		if rightLower then
+			local mesh = rightLower:FindFirstChildOfClass("SpecialMesh") or Instance.new("SpecialMesh", rightLower)
+			mesh.MeshId = "rbxassetid://90294209"
+			mesh.TextureId = "rbxassetid://90284029"
+		end
+		if rightFoot then rightFoot.Transparency = 1 end
+	end
+end
+
+local function applyHeadless()
+	local char = player.Character
+	if not char then return end
+	
+	local head = char:FindFirstChild("Head")
+	if head then
+		head.Transparency = 1
+		local face = head:FindFirstChildOfClass("Decal")
+		if face then face.Transparency = 1 end
+	end
+end
+
+player.CharacterAdded:Connect(function(char)
+	char:WaitForChild("Humanoid")
+	task.wait(0.5)
+	if korbloxActive then applyKorblox() end
+	if headlessActive then applyHeadless() end
+end)
+
+----------------------------------------------------
+-- 3. כפתורים ופונקציות תפריט
+----------------------------------------------------
+local function setSpeed(newSpeed)
+	local character = player.Character or player.CharacterAdded:Wait()
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.WalkSpeed = newSpeed end
+end
+
+local function createButton(text, positionY, onClick)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.86, 0, 0, 32)
+	btn.Position = UDim2.new(0.07, 0, 0, positionY)
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(240, 240, 240)
+	btn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+	btn.BorderSizePixel = 0
+	btn.TextSize = 14
+	btn.Font = Enum.Font.SourceSansSemibold
+	btn.Parent = frame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 5)
+	btnCorner.Parent = btn
+
+	btn.MouseButton1Click:Connect(function() onClick(btn) end)
+	return btn
+end
+
+local function removeHighlights()
+	if highlightsFolder then highlightsFolder:Destroy() highlightsFolder = nil end
+	if createdLight then createdLight:Destroy() createdLight = nil end
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("Highlight") and (obj.Name == "BallSuperGlow" or obj.Name:find("_Glow") or obj.Name:find("_BlackAura")) then
+			obj:Destroy()
+		end
+		if obj:IsA("PointLight") and obj.Name == "BallLight" then obj:Destroy() end
+	end
+end
+
+local function applyDarkHighlights()
+	removeHighlights()
+	highlightsFolder = Instance.new("Folder")
+	highlightsFolder.Name = "GlowHighlights"
+	highlightsFolder.Parent = Workspace
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local plrHighlight = Instance.new("Highlight")
+			plrHighlight.Name = plr.Name .. "_Glow"
+			plrHighlight.FillColor = Color3.fromRGB(0, 180, 255)
+			plrHighlight.FillTransparency = 0.5
+			plrHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+			plrHighlight.OutlineTransparency = 0
+			plrHighlight.Parent = highlightsFolder
+			plrHighlight.Adornee = plr.Character
+		end
+	end
+end
+
+local function applyBlackAura()
+	removeHighlights()
+	highlightsFolder = Instance.new("Folder")
+	highlightsFolder.Name = "BlackAuraHighlights"
+	highlightsFolder.Parent = Workspace
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local blackHighlight = Instance.new("Highlight")
+			blackHighlight.Name = plr.Name .. "_BlackAura"
+			blackHighlight.FillColor = Color3.fromRGB(0, 0, 0)
+			blackHighlight.FillTransparency = 0.05
+			blackHighlight.OutlineColor = Color3.fromRGB(0, 0, 0)
+			blackHighlight.OutlineTransparency = 0
+			blackHighlight.Parent = highlightsFolder
+			blackHighlight.Adornee = plr.Character
+		end
+	end
+end
+
+createButton("מהירות 30", 45, function() setSpeed(30) end)
+createButton("מהירות 100", 85, function() setSpeed(100) end)
+createButton("מהירות 200", 125, function() setSpeed(200) end)
+
+local infJumpBtn = createButton("🦘 Infinite Jump: כבוי", 165, function() end)
+
+local ACTION_NAME = "InfJumpAction"
+
+local function handleJumpAction(actionName, inputState, inputObject)
+	if inputState == Enum.UserInputState.Begin then
+		if infJumpActive then
+			local char = player.Character
+			if char then
+				local hum = char:FindFirstChildOfClass("Humanoid")
+				if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+			end
+		end
+	end
+	return Enum.ContextAnimationFrame.Pass
+end
+
+local function disableInfJump()
+	infJumpActive = false
+	ContextActionService:UnbindAction(ACTION_NAME)
+	infJumpBtn.Text = "🦘 Infinite Jump: כבוי"
+	infJumpBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+end
+
+local function enableInfJump()
+	disableInfJump()
+	infJumpActive = true
+	ContextActionService:BindAction(ACTION_NAME, handleJumpAction, false, Enum.KeyCode.Space)
+	infJumpBtn.Text = "✅ Infinite Jump: פעיל"
+	infJumpBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 40)
+end
+
+infJumpBtn.MouseButton1Click:Connect(function()
+	if infJumpActive then disableInfJump() else enableInfJump() end
+end)
+
+local korbloxBtn = createButton("🦵 Korblox Leg: כבוי", 205, function() end)
+korbloxBtn.MouseButton1Click:Connect(function()
+	korbloxActive = not korbloxActive
+	if korbloxActive then
+		korbloxBtn.Text = "✅ Korblox Leg: פעיל"
+		korbloxBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 40)
+		applyKorblox()
+	else
+		korbloxBtn.Text = "🦵 Korblox Leg: כבוי"
+		korbloxBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+	end
+end)
+
+local headlessBtn = createButton("💀 Headless: כבוי", 245, function() end)
+headlessBtn.MouseButton1Click:Connect(function()
+	headlessActive = not headlessActive
+	if headlessActive then
+		headlessBtn.Text = "✅ Headless: פעיל"
+		headlessBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 40)
+		applyHeadless()
+	else
+		headlessBtn.Text = "💀 Headless: כבוי"
+		headlessBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+	end
+end)
+
+createButton("🌒 מצב כהה", 285, function()
+	Lighting.ClockTime = 20
+	Lighting.Brightness = 1.2
+	Lighting.GlobalShadows = true
+	Lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 90)
+	Lighting.Ambient = Color3.fromRGB(60, 60, 80)
+	applyDarkHighlights()
+end)
+
+createButton("☀️ מצב בהיר", 325, function()
+	Lighting.ClockTime = 14
+	Lighting.Brightness = 3
+	Lighting.GlobalShadows = false
+	Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+	Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+	Lighting.FogEnd = 100000
+	applyBlackAura()
+end)
+
+createButton("🔄 החזר גרפיקה לרגיל", 365, function()
+	removeHighlights()
+	Lighting.ClockTime = 14.5
+	Lighting.Brightness = 2
+	Lighting.GlobalShadows = true
+	Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+	Lighting.Ambient = Color3.fromRGB(70, 70, 70)
+	Lighting.FogEnd = 10000
+end)
+
+local resetAllBtn = createButton("🛑 איפוס הכל", 405, function() end)
+resetAllBtn.BackgroundColor3 = Color3.fromRGB(130, 35, 35)
+
+resetAllBtn.MouseButton1Click:Connect(function()
+	removeHighlights()
+	disableInfJump()
+	korbloxActive = false
+	headlessActive = false
+	korbloxBtn.Text = "🦵 Korblox Leg: כבוי"
+	korbloxBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+	headlessBtn.Text = "💀 Headless: כבוי"
+	headlessBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+	setSpeed(16)
+end)
+
+----------------------------------------------------
+-- 4. מסך פתיחה מונהג ברקע נפרד (Task Spawn)
+----------------------------------------------------
+task.spawn(function()
+	local introGui = Instance.new("ScreenGui")
+	introGui.Name = "ScriptIntroGui"
+	introGui.ResetOnSpawn = false
+	introGui.Parent = pGui
+
+	local introFrame = Instance.new("Frame")
+	introFrame.Size = UDim2.new(0, 340, 0, 140)
+	introFrame.Position = UDim2.new(0.5, 0, 0.45, 0)
+	introFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	introFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 15)
+	introFrame.BackgroundTransparency = 0.05
+	introFrame.BorderSizePixel = 0
+	introFrame.ClipsDescendants = true
+	introFrame.Parent = introGui
+
+	local introCorner = Instance.new("UICorner")
+	introCorner.CornerRadius = UDim.new(0, 16)
+	introCorner.Parent = introFrame
+
+	local introStroke = Instance.new("UIStroke")
+	introStroke.Color = Color3.fromRGB(0, 170, 255)
+	introStroke.Thickness = 3
+	introStroke.Parent = introFrame
+
+	local introLabel = Instance.new("TextLabel")
+	introLabel.Size = UDim2.new(1, 0, 0.35, 0)
+	introLabel.Position = UDim2.new(0, 0, 0.1, 0)
+	introLabel.Text = "⚡ MY-SCRIPT ⚡"
+	introLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	introLabel.BackgroundTransparency = 1
+	introLabel.TextSize = 28
+	introLabel.Font = Enum.Font.GothamBold
+	introLabel.Parent = introFrame
+
+	local subLabel = Instance.new("TextLabel")
+	subLabel.Size = UDim2.new(1, 0, 0.2, 0)
+	subLabel.Position = UDim2.new(0, 0, 0.45, 0)
+	subLabel.Text = "INITIALIZING..."
+	subLabel.TextColor3 = Color3.fromRGB(0, 200, 255)
+	subLabel.BackgroundTransparency = 1
+	subLabel.TextSize = 13
+	subLabel.Font = Enum.Font.GothamMedium
+	subLabel.Parent = introFrame
+
+	local barBackground = Instance.new("Frame")
+	barBackground.Size = UDim2.new(0.85, 0, 0, 8)
+	barBackground.Position = UDim2.new(0.075, 0, 0.75, 0)
+	barBackground.BackgroundColor3 = Color3.fromRGB(20, 25, 35)
+	barBackground.BorderSizePixel = 0
+	barBackground.Parent = introFrame
+
+	local barCorner = Instance.new("UICorner")
+	barCorner.CornerRadius = UDim.new(1, 0)
+	barCorner.Parent = barBackground
+
+	local barFill = Instance.new("Frame")
+	barFill.Size = UDim2.new(0, 0, 1, 0)
+	barFill.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+	barFill.BorderSizePixel = 0
+	barFill.Parent = barBackground
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = barFill
+
+	local rgbConnection
+	rgbConnection = RunService.RenderStepped:Connect(function()
+		if introGui and introGui.Parent then
+			local hue = (tick() % 3) / 3
+			introStroke.Color = Color3.fromHSV(hue, 0.8, 1)
+			barFill.BackgroundColor3 = Color3.fromHSV(hue, 0.8, 1)
+		else
+			if rgbConnection then rgbConnection:Disconnect() end
+		end
+	end)
+
+	-- שלבי הטעינה
+	task.wait(0.5)
+	subLabel.Text = "LOADING UI MODULES [25%]"
+	TweenService:Create(barFill, TweenInfo.new(1.2, Enum.EasingStyle.Sine), {Size = UDim2.new(0.25, 0, 1, 0)}):Play()
+
+	task.wait(1.2)
+	subLabel.Text = "INJECTING GRAPHICS & COSMETICS [60%]"
+	TweenService:Create(barFill, TweenInfo.new(1.2, Enum.EasingStyle.Sine), {Size = UDim2.new(0.60, 0, 1, 0)}):Play()
+
+	task.wait(1.2)
+	subLabel.Text = "FINALIZING SYSTEM [95%]"
+	TweenService:Create(barFill, TweenInfo.new(1.0, Enum.EasingStyle.Sine), {Size = UDim2.new(0.95, 0, 1, 0)}):Play()
+
+	task.wait(1.0)
+	subLabel.Text = "WELCOME, " .. player.Name:upper() .. "!"
+	TweenService:Create(barFill, TweenInfo.new(0.4), {Size = UDim2.new(1, 0, 1, 0)}):Play()
+
+	task.wait(0.8)
+
+	if rgbConnection then rgbConnection:Disconnect() end
+	introGui:Destroy()
+
+	-- הצגת התפריט באופן ודאי
+	frame.Visible = true
+	toggleBtn.Visible = true
+end)
